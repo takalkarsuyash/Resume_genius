@@ -51,7 +51,9 @@ function SignupPage() {
       return;
     }
 
-      setLoading(true);
+    setLoading(true);
+
+    try {
       await signup(formData.email, formData.password, formData.full_name);
       toast({
         title: "Success!",
