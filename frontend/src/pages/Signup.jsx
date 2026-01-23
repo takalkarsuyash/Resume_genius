@@ -51,16 +51,13 @@ function SignupPage() {
       return;
     }
 
-    setLoading(true);
-
-    try {
-      const response = await signup(formData.email, formData.password, formData.full_name);
-      
+      setLoading(true);
+      await signup(formData.email, formData.password, formData.full_name);
       toast({
-        title: "Account Created",
-        description: response.message || "Please check your email to verify your account.",
+        title: "Success!",
+        description: "Account created successfully",
       });
-      navigate("/login");
+      navigate("/");
     } catch (error) {
       toast({
         title: "Error",

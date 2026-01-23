@@ -128,78 +128,41 @@ class ResumeCreate(BaseModel):
 
 # ==================== Authentication Endpoints ====================
 
-@api_router.post("/auth/signup")
+@api_router.post("/auth/signup", response_model=TokenResponse)
 async def signup(user_data: UserSignup):
     """Register a new user with email and password"""
     try:
-        # Check if user already exists
-        existing_user = await db.users.find_one({"email": user_data.email})
-        
-        user_to_email = None
-        verification_token = None
-        
         if existing_user:
-            if existing_user.get('is_verified'):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Email already registered"
-                )
-            else:
-                # User exists but not verified. Resend email.
-                user_to_email = existing_user
-                verification_token = existing_user.get('verification_token')
-                if not verification_token:
-                    verification_token = str(uuid.uuid4())
-                    await db.users.update_one(
-                        {"_id": existing_user['_id']},
-                        {"$set": {"verification_token": verification_token}}
-                    )
-        else:
-            # Create new user
-            verification_token = str(uuid.uuid4())
-            user = User(
-                email=user_data.email,
-                full_name=user_data.full_name,
-                auth_provider="email",
-                password_hash=hash_password(user_data.password),
-                is_verified=False,
-                verification_token=verification_token
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email already registered"
             )
-            
-            # Save to database
-            user_dict = user.model_dump()
-            user_dict['created_at'] = user_dict['created_at'].isoformat()
-            await db.users.insert_one(user_dict)
-            user_to_email = user
-            
         
-        # Send Verification Email
-        verify_link = f"http://localhost:3000/verify-email?token={verification_token}"
+        # Create new user
+        user = User(
+            email=user_data.email,
+            full_name=user_data.full_name,
+            auth_provider="email",
+            password_hash=hash_password(user_data.password),
+            is_verified=True # Auto-verify since we removed email check
+        )
         
-        recipient_email = user_to_email['email'] if isinstance(user_to_email, dict) else user_to_email.email
-        recipient_name = user_to_email.get('full_name') if isinstance(user_to_email, dict) else user_to_email.full_name
+        # Save to database
+        user_dict = user.model_dump()
+        user_dict['created_at'] = user_dict['created_at'].isoformat()
+        await db.users.insert_one(user_dict)
         
-        try:
-            r = resend.Emails.send({
-                "from": email_from,
-                "to": [recipient_email],
-                "subject": "Verify Your Email - Resume Genius",
-                "html": f"""
-                <p>Hello {recipient_name},</p>
-                <p>Thank you for signing up. Please verify your email address to activate your account:</p>
-                <p><a href="{verify_link}">Verify Email</a></p>
-                <p>If you didn't create an account, please ignore this email.</p>
-                """
-            })
-        except Exception as email_error:
-            logger.error(f"Resend API Error: {str(email_error)}")
-            # Don't fail the signup if email fails (or do? usually better to warn)
-            # But for verification flow, it's critical. Let's log it.
-            raise HTTPException(status_code=500, detail=f"Failed to send email: {str(email_error)}")
+        # Create access token
+        access_token = create_access_token(data={"sub": user.id, "email": user.email})
         
-        return {
-            "message": "Please check your email to verify your account."
-        }
+        return TokenResponse(
+            access_token=access_token,
+            user={
+                "id": user.id,
+                "email": user.email,
+                "full_name": user.full_name
+            }
+        )
     except HTTPException:
         raise
     except Exception as e:
@@ -225,13 +188,6 @@ async def login(credentials: UserLogin):
                 detail="Invalid email or password"
             )
             
-        # Legacy support: Default to True if field is missing (for existing users)
-        if not user.get('is_verified', True):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Email not verified. Please check your inbox."
-            )
-        
         # Create access token
         access_token = create_access_token(data={"sub": user['id'], "email": user['email']})
         

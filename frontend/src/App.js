@@ -15,7 +15,6 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import ChatBot from './components/ChatBot';
 import AdUnit from './components/AdUnit';
-import VerifyEmail from './pages/VerifyEmail';
 import { Briefcase, FileText, Search, MessageSquare, Sparkles, LogOut, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -127,7 +126,6 @@ function App() {
               <Route path="/signup" element={<Signup />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
-              <Route path="/verify-email" element={<VerifyEmail />} />
               <Route path="/" element={<Home />} />
               <Route
                 path="/resume-builder"
