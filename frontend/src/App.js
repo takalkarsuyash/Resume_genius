@@ -11,6 +11,8 @@ import CoverLetter from './pages/CoverLetter';
 import ResumeAnalyzer from './pages/ResumeAnalyzer';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import ChatBot from './components/ChatBot';
 import { Briefcase, FileText, Search, MessageSquare, Sparkles, LogOut, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -121,6 +123,8 @@ function App() {
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/" element={<Home />} />
               <Route
                 path="/resume-builder"

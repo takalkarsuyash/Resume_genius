@@ -2,6 +2,8 @@ from fastapi import FastAPI, APIRouter, HTTPException, Depends, status
 from fastapi.security import HTTPBearer
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
@@ -28,6 +30,14 @@ db = client[os.environ['DB_NAME']]
 
 # Create the main app without a prefix
 app = FastAPI()
+
+class CoopMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+        return response
+
+app.add_middleware(CoopMiddleware)
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -318,19 +328,35 @@ async def chat_with_ai(request: ChatMessage, current_user: dict = Depends(get_cu
         model = genai.GenerativeModel('gemini-2.5-flash')
         
         # Add context to the conversation
-        context = """You are a professional career advisor and resume expert. 
-        Help users with resume writing, career advice, job search strategies, 
-        interview preparation, and professional development. Be friendly, 
-        professional, and provide actionable advice."""
+        context = """You are a helpful and friendly career advisor. 
+        
+        CRITICAL INSTRUCTIONS:
+        1. Keep your responses SHORT and CONCISE.
+        2. style: conversational, like a chat message. NOT a email or essay.
+        3. Avoid long paragraphs. Use bullet points only if absolutely necessary and keep them brief.
+        4. Do not provide a wall of text.
+        5. If the user asks a complex question, give a high-level summary and ask if they want more details.
+        
+        Your goal is to have a natural back-and-forth conversation."""
         
         full_prompt = f"{context}\n\nUser: {request.message}\n\nAssistant:"
         
         response = model.generate_content(full_prompt)
         
-        return ChatResponse(response=response.text)
+        # Check if the response was blocked
+        if response.prompt_feedback and response.prompt_feedback.block_reason:
+            return ChatResponse(response="I'm sorry, I cannot answer that question as it violates my safety guidelines. Please ask something else related to career advice.")
+
+        try:
+             return ChatResponse(response=response.text)
+        except ValueError:
+             # This usually happens if the response was blocked but no block_reason was explicitly in the top-level
+             return ChatResponse(response="I'm sorry, I couldn't generate a response for that. Could you please rephrase your question?")
+             
     except Exception as e:
         logger.error(f"Chat error: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
+        # Return a friendly error instead of 500
+        return ChatResponse(response="I'm having trouble connecting right now. Please try again in a moment.")
 
 @api_router.post("/resume/generate")
 async def generate_resume(request: ResumeGenerateRequest):
@@ -338,65 +364,145 @@ async def generate_resume(request: ResumeGenerateRequest):
     try:
         model = genai.GenerativeModel('gemini-2.5-flash')
         
-        prompt = f"""Generate a professional, ATS-friendly resume in a clean format based on the following information:
+        prompt = f"""Generate a professional, ATS-friendly resume based on the following information. 
+        
+        CRITICAL: Output must be valid JSON only, without any markdown formatting or explanation. 
+        Structure the JSON exactly as follows:
+        {{
+            "personal_info": {{
+                "name": "...",
+                "email": "...",
+                "phone": "...",
+                "location": "...",
+                "summary": "..."
+            }},
+            "work_experience": [
+                {{
+                    "company": "...",
+                    "position": "...",
+                    "duration": "...",
+                    "description": ["bullet point 1", "bullet point 2"] 
+                }}
+            ],
+            "education": [
+                {{
+                    "school": "...",
+                    "degree": "...",
+                    "year": "..."
+                }}
+            ],
+            "skills": ["skill1", "skill2"],
+            "additional_info": "..."
+        }}
 
-Personal Information:
-{request.personal_info}
-
-Work Experience:
-{request.work_experience}
-
-Education:
-{request.education}
-
-Skills:
-{', '.join(request.skills)}
-
-Additional Information:
-{request.additional_info or 'None'}
-
-Please create a well-structured resume with:
-1. A strong professional summary
-2. Properly formatted work experience with achievements
-3. Education section
-4. Skills section organized by category
-5. Use action verbs and quantify achievements where possible
-
-Format the resume in a clean, professional manner."""
+        Input Data:
+        Personal Information: {request.personal_info}
+        Work Experience: {request.work_experience}
+        Education: {request.education}
+        Skills: {', '.join(request.skills)}
+        Additional Information: {request.additional_info or 'None'}
+        
+        Enhance the content with professional action verbs and clear achievements.
+        Ensure the 'description' in work experience is an array of strings (bullet points).
+        """
 
         response = model.generate_content(prompt)
         
-        return {"resume": response.text}
+        # Clean up the response to ensure it's valid JSON
+        text = response.text.replace('```json', '').replace('```', '').strip()
+        
+        import json
+        resume_json = json.loads(text)
+        
+        return {"resume": resume_json}
     except Exception as e:
         logger.error(f"Resume generation error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Resume generation failed: {str(e)}")
+
+import pypdf
+import docx
+from fastapi import UploadFile, File
+
+# ... (Helper function for analysis reuse)
+async def _get_resume_analysis(text: str):
+    try:
+        model = genai.GenerativeModel('gemini-2.5-flash')
+        
+        prompt = f"""As a professional resume reviewer, analyze the following resume.
+        
+        CRITICAL: Output must be valid JSON only, without any markdown formatting.
+        Structure the JSON exactly as follows:
+        {{
+            "score": 85,
+            "summary": "A brief 2-3 sentence summary of the resume quality.",
+            "strengths": ["strength 1", "strength 2", "strength 3"],
+            "improvements": ["improvement 1", "improvement 2", "improvement 3"],
+            "detailed_feedback": [
+                {{
+                    "section": "Experience",
+                    "feedback": "Use more action verbs..."
+                }},
+                {{
+                     "section": "Skills",
+                     "feedback": "Group skills by category..."
+                }}
+            ],
+            "ats_tips": ["tip 1", "tip 2"],
+            "missing_keywords": ["keyword 1", "keyword 2"]
+        }}
+
+        Resume:
+        {text}
+
+        Provide concise, actionable, and high-quality feedback."""
+
+        response = model.generate_content(prompt)
+        text_resp = response.text.replace('```json', '').replace('```', '').strip()
+        import json
+        return json.loads(text_resp)
+    except Exception as e:
+        logger.error(f"Gemini analysis error: {str(e)}")
+        raise e
 
 @api_router.post("/resume/analyze")
 async def analyze_resume(request: ResumeAnalyzeRequest):
     """Analyze a resume and provide improvement suggestions using Gemini AI"""
     try:
-        model = genai.GenerativeModel('gemini-2.5-flash')
-        
-        prompt = f"""As a professional resume reviewer, analyze the following resume and provide:
-
-1. Overall assessment (score out of 10)
-2. Strengths
-3. Areas for improvement
-4. Specific suggestions for each section
-5. ATS optimization recommendations
-6. Keywords that should be added
-
-Resume:
-{request.resume_text}
-
-Provide detailed, actionable feedback."""
-
-        response = model.generate_content(prompt)
-        
-        return {"analysis": response.text}
+        analysis_text = await _get_resume_analysis(request.resume_text)
+        return {"analysis": analysis_text}
     except Exception as e:
         logger.error(f"Resume analysis error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Resume analysis failed: {str(e)}")
+
+@api_router.post("/resume/analyze-upload")
+async def analyze_resume_upload(file: UploadFile = File(...)):
+    """Analyze a resume from an uploaded file (PDF or DOCX)"""
+    try:
+        text = ""
+        filename = file.filename.lower()
+        
+        if filename.endswith('.pdf'):
+            pdf_reader = pypdf.PdfReader(file.file)
+            for page in pdf_reader.pages:
+                text += page.extract_text() or ""
+        elif filename.endswith('.docx'):
+            doc = docx.Document(file.file)
+            for para in doc.paragraphs:
+                text += para.text + "\n"
+        else:
+             raise HTTPException(status_code=400, detail="Unsupported file format. Please upload PDF or DOCX.")
+
+        if not text.strip():
+            raise HTTPException(status_code=400, detail="Could not extract text from the file.")
+
+        analysis_text = await _get_resume_analysis(text)
+        return {"analysis": analysis_text}
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Resume upload analysis error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
 @api_router.post("/coverletter/generate")
 async def generate_cover_letter(request: CoverLetterRequest):
@@ -404,6 +510,7 @@ async def generate_cover_letter(request: CoverLetterRequest):
     try:
         model = genai.GenerativeModel('gemini-2.5-flash')
         
+
         prompt = f"""Generate a professional, personalized cover letter for the following:
 
 Job Title: {request.job_title}
@@ -418,17 +525,31 @@ Candidate's Resume/Background:
 Additional Notes:
 {request.additional_notes or 'None'}
 
-Create a compelling cover letter that:
-1. Shows genuine interest in the position and company
-2. Highlights relevant experience and skills from the resume
-3. Demonstrates understanding of the job requirements
-4. Is professional yet personable
-5. Includes a strong opening and closing
-6. Is concise (around 3-4 paragraphs)"""
+CRITICAL: Output must be valid JSON only. Structure:
+{{
+    "candidate_info": {{
+        "name": "[Candidate Name]", 
+        "email": "[Email]",
+        "phone": "[Phone]"
+    }},
+    "recipient_info": {{
+        "name": "Hiring Manager",
+        "company": "{request.company_name}",
+        "address": "[Company Address if known, else omit]"
+    }},
+    "subject": "Application for {request.job_title}",
+    "salutation": "Dear Hiring Manager,",
+    "opening": "Strong opening paragraph...",
+    "body_paragraphs": ["paragraph 1", "paragraph 2", "paragraph 3"],
+    "closing": "Strong closing paragraph...",
+    "signoff": "Sincerely,"
+}}
+"""
 
         response = model.generate_content(prompt)
-        
-        return {"cover_letter": response.text}
+        text_resp = response.text.replace('```json', '').replace('```', '').strip()
+        import json
+        return {"cover_letter": json.loads(text_resp)}
     except Exception as e:
         logger.error(f"Cover letter generation error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Cover letter generation failed: {str(e)}")
@@ -496,8 +617,7 @@ async def health_check():
         "rapidapi_configured": bool(os.environ.get('RAPIDAPI_KEY'))
     }
 
-# Include the router in the main app
-app.include_router(api_router)
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -510,3 +630,123 @@ app.add_middleware(
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
+
+# ==================== Password Reset ====================
+
+from fastapi_mail import FastMail, MessageSchema, ConnectionConfig, MessageType
+from pydantic import EmailStr
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+class PasswordResetConfirm(BaseModel):
+    token: str
+    new_password: str
+
+# Email Configuration
+# Handle potential mismatch in env var names (MAIL_ vs SMTP_)
+mail_username = os.environ.get("MAIL_USERNAME") or os.environ.get("SMTP_MAIL") or ""
+mail_password = os.environ.get("MAIL_PASSWORD") or os.environ.get("SMTP_PASSWORD") or ""
+mail_server = os.environ.get("MAIL_SERVER") or os.environ.get("SMTP_HOST") or "smtp.gmail.com"
+mail_port = int(os.environ.get("MAIL_PORT") or os.environ.get("SMTP_PORT") or 587)
+mail_from = os.environ.get("MAIL_FROM") or mail_username
+
+# Check if we have credentials to report helpful errors
+if not mail_username or not mail_password:
+    logger.warning("SMTP Credentials missing. Forgot Password feature will fail.")
+
+email_conf = ConnectionConfig(
+    MAIL_USERNAME=mail_username,
+    MAIL_PASSWORD=mail_password,
+    MAIL_FROM=mail_from,
+    MAIL_PORT=mail_port,
+    MAIL_SERVER=mail_server,
+    # Gmail typically uses 465 for SSL or 587 for TLS
+    MAIL_STARTTLS=True if mail_port == 587 else False,
+    MAIL_SSL_TLS=True if mail_port == 465 else False,
+    USE_CREDENTIALS=True,
+    VALIDATE_CERTS=True
+)
+
+@api_router.post("/auth/forgot-password")
+async def forgot_password(request: PasswordResetRequest):
+    """Request a password reset link"""
+    try:
+        user = await db.users.find_one({"email": request.email})
+        if not user:
+            # Don't reveal if user exists
+            return {"message": "If the email exists, a reset link has been sent."}
+        
+        # Generate token
+        reset_token = str(uuid.uuid4())
+        
+        # Save token to user (expires in 1 hour)
+        await db.users.update_one(
+            {"email": request.email},
+            {"$set": {
+                "reset_token": reset_token,
+                "reset_expires": datetime.now(timezone.utc).timestamp() + 3600
+            }}
+        )
+        
+        # Send Email
+        reset_link = f"http://localhost:3000/reset-password?token={reset_token}"
+        
+        message = MessageSchema(
+            subject="Reset Your Password - Resume Genius",
+            recipients=[request.email],
+            body=f"""
+            <p>Hello {user.get('full_name', 'User')},</p>
+            <p>You requested a password reset. Click the link below to verify your email and set a new password:</p>
+            <p><a href="{reset_link}">Reset Password</a></p>
+            <p>If you didn't request this, please ignore this email.</p>
+            <p>Link expires in 1 hour.</p>
+            """,
+            subtype=MessageType.html
+        )
+        
+        fm = FastMail(email_conf)
+        await fm.send_message(message)
+        
+        return {"message": "If the email exists, a reset link has been sent."}
+        
+    except Exception as e:
+        print(f"DEBUG EMAIL ERROR: {str(e)}") # PRINT TO CONSOLE
+        logger.error(f"Forgot password error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to process request: {str(e)}")
+
+@api_router.post("/auth/reset-password")
+async def reset_password(request: PasswordResetConfirm):
+    """Reset password with token"""
+    try:
+        # Find user with token
+        user = await db.users.find_one({"reset_token": request.token})
+        
+        if not user:
+            raise HTTPException(status_code=400, detail="Invalid or expired token")
+            
+        # Check expiration
+        if datetime.now(timezone.utc).timestamp() > user.get('reset_expires', 0):
+            raise HTTPException(status_code=400, detail="Token expired")
+            
+        # Update password
+        new_hash = hash_password(request.new_password)
+        
+        await db.users.update_one(
+            {"_id": user['_id']},
+            {
+                "$set": {"password_hash": new_hash},
+                "$unset": {"reset_token": "", "reset_expires": ""}
+            }
+        )
+        
+        return {"message": "Password updated successfully"}
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Reset password error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to reset password: {str(e)}")
+
+# Include the router in the main app
+app.include_router(api_router)

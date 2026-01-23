@@ -83,29 +83,33 @@ function ChatBot() {
       {/* Chat Window */}
       {isOpen && (
         <div
-          className="fixed bottom-6 right-6 w-96 h-[600px] shadow-2xl rounded-lg overflow-hidden z-50"
+          className="fixed bottom-6 right-6 w-96 h-[600px] shadow-2xl rounded-xl overflow-hidden z-50 animate-in slide-in-from-bottom-10 fade-in duration-300 font-sans"
+          style={{ fontFamily: "Inter, sans-serif" }}
           data-testid="chat-window"
         >
-          <Card className="h-full flex flex-col">
-            <CardHeader className="bg-blue-600 text-white p-4">
+          <Card className="h-full flex flex-col border-0">
+            <CardHeader className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white p-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Bot className="h-5 w-5" />
-                  <CardTitle className="text-white">
-                    AI Career Advisor
-                  </CardTitle>
+                  <div className="bg-white/20 p-2 rounded-full backdrop-blur-sm">
+                     <Bot className="h-5 w-5 text-white" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-white text-base">AI Career Advisor</CardTitle>
+                    <p className="text-xs text-blue-100 font-medium">Online</p>
+                  </div>
                 </div>
                 <button
                   onClick={() => setIsOpen(false)}
-                  className="hover:bg-blue-700 p-1 rounded"
+                  className="hover:bg-white/20 p-1.5 rounded-full transition-colors backdrop-blur-sm"
                   data-testid="close-chat-btn"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             </CardHeader>
 
-            <CardContent className="flex-1 flex flex-col p-0 overflow-hidden">
+            <CardContent className="flex-1 flex flex-col p-0 overflow-hidden bg-gray-50">
               {/* Messages */}
               <div
                 className="flex-1 overflow-y-auto p-4 space-y-4"
@@ -114,32 +118,27 @@ function ChatBot() {
                 {messages.map((message, index) => (
                   <div
                     key={index}
-                    className={`flex gap-2 ${
+                    className={`flex gap-3 ${
                       message.role === "user" ? "justify-end" : "justify-start"
                     }`}
                     data-testid={`message-${index}`}
                   >
                     {message.role === "assistant" && (
-                      <div className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
-                        <Bot className="h-5 w-5 text-blue-600" />
+                      <div className="flex-shrink-0 w-8 h-8 rounded-full bg-white shadow-sm border border-gray-100 flex items-center justify-center mt-1">
+                        <Bot className="h-4 w-4 text-blue-600" />
                       </div>
                     )}
                     <div
-                      className={`max-w-[80%] rounded-lg p-3 ${
+                      className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm shadow-sm ${
                         message.role === "user"
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-100 text-gray-900"
+                          ? "bg-blue-600 text-white rounded-br-none"
+                          : "bg-white text-gray-800 border border-gray-100 rounded-bl-none"
                       }`}
                     >
-                      <p className="text-sm whitespace-pre-wrap">
+                      <p className="leading-relaxed whitespace-pre-wrap">
                         {message.content}
                       </p>
                     </div>
-                    {message.role === "user" && (
-                      <div className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center">
-                        <User className="h-5 w-5 text-white" />
-                      </div>
-                    )}
                   </div>
                 ))}
                 {loading && (

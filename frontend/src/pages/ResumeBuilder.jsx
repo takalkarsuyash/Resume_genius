@@ -11,7 +11,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Plus, Trash2, Download } from "lucide-react";
+import { useRef } from "react";
+import { useReactToPrint } from "react-to-print";
+import ResumePreview from "@/components/ResumePreview";
+import { Loader2, Plus, Trash2, Download, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 const BACKEND_URL =
@@ -21,7 +24,13 @@ const API = `${BACKEND_URL}/api`;
 function ResumeBuilder() {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
-  const [generatedResume, setGeneratedResume] = useState("");
+  const [generatedResume, setGeneratedResume] = useState(null);
+  const componentRef = useRef();
+
+  const handlePrint = useReactToPrint({
+    contentRef: componentRef,
+    documentTitle: "My Resume",
+  });
 
   const [personalInfo, setPersonalInfo] = useState({
     name: "",
@@ -96,29 +105,7 @@ function ResumeBuilder() {
   };
 
   const handleDownload = () => {
-    if (!generatedResume) return;
-
-    // Create a blob with the resume content
-    const blob = new Blob([generatedResume], { type: "text/plain" });
-
-    // Create a download link
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${personalInfo.name || "resume"}.txt`;
-
-    // Trigger the download
-    document.body.appendChild(link);
-    link.click();
-
-    // Clean up
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    toast({
-      title: "Download Started",
-      description: "Your resume has been downloaded successfully",
-    });
+    handlePrint();
   };
 
   return (
@@ -418,20 +405,23 @@ function ResumeBuilder() {
             <CardContent>
               {generatedResume ? (
                 <div className="space-y-4">
-                  <div
-                    className="prose max-w-none whitespace-pre-wrap"
-                    data-testid="generated-resume-content"
-                  >
-                    {generatedResume}
+                  <div className="border rounded-lg overflow-hidden bg-gray-100 p-4">
+                     {/* Removed scaling for debugging */}
+                     <div className="overflow-auto max-h-[800px]">
+                        <ResumePreview ref={componentRef} resumeData={generatedResume} />
+                     </div>
                   </div>
-                  <Button
-                    onClick={handleDownload}
-                    className="w-full"
-                    data-testid="download-resume-btn"
-                  >
-                    <Download className="mr-2 h-4 w-4" />
-                    Download Resume
-                  </Button>
+                  
+                  <div className="flex gap-4">
+                    <Button
+                        onClick={handleDownload}
+                        className="w-full"
+                        data-testid="download-resume-btn"
+                    >
+                        <Download className="mr-2 h-4 w-4" />
+                        Download PDF
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <div

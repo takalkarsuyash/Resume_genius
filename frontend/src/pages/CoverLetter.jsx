@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import axios from "axios";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,8 +11,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Download } from "lucide-react";
+import { Loader2, Download, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useReactToPrint } from "react-to-print";
+import CoverLetterPreview from "@/components/CoverLetterPreview";
 
 const BACKEND_URL =
   process.env.REACT_APP_BACKEND_URL || "http://localhost:8000";
@@ -21,7 +23,13 @@ const API = `${BACKEND_URL}/api`;
 function CoverLetter() {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
-  const [generatedLetter, setGeneratedLetter] = useState("");
+  const [generatedLetter, setGeneratedLetter] = useState(null);
+  const componentRef = useRef();
+
+  const handlePrint = useReactToPrint({
+    contentRef: componentRef,
+    documentTitle: "My Cover Letter",
+  });
 
   const [formData, setFormData] = useState({
     job_title: "",
@@ -63,6 +71,7 @@ function CoverLetter() {
         description: "Cover letter generated successfully",
       });
     } catch (error) {
+      console.error(error);
       toast({
         title: "Error",
         description: "Failed to generate cover letter. Please try again.",
@@ -205,15 +214,18 @@ function CoverLetter() {
             <CardContent>
               {generatedLetter ? (
                 <div className="space-y-4">
-                  <div
-                    className="prose max-w-none whitespace-pre-wrap"
-                    data-testid="generated-letter-content"
-                  >
-                    {generatedLetter}
+                  <div className="border rounded-lg overflow-hidden bg-gray-100 p-4">
+                     <div className="overflow-auto max-h-[800px]">
+                        <CoverLetterPreview ref={componentRef} letterData={generatedLetter} />
+                     </div>
                   </div>
-                  <Button className="w-full" data-testid="download-letter-btn">
+                  <Button 
+                    onClick={handlePrint} 
+                    className="w-full" 
+                    data-testid="download-letter-btn"
+                  >
                     <Download className="mr-2 h-4 w-4" />
-                    Download Cover Letter
+                    Download PDF
                   </Button>
                 </div>
               ) : (

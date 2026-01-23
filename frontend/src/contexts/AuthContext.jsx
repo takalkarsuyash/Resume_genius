@@ -36,7 +36,12 @@ export const AuthProvider = ({ children }) => {
       const response = await axios.get(`${API}/auth/me`);
       setUser(response.data);
     } catch (error) {
-      console.error("Failed to load user:", error);
+      // If it's a 401, the token is just expired/invalid. No need to scream error.
+      if (error.response && error.response.status === 401) {
+        // quiet failure
+      } else {
+        console.error("Failed to load user:", error);
+      }
       logout();
     } finally {
       setLoading(false);
