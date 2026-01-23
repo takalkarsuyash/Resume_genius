@@ -132,6 +132,9 @@ class ResumeCreate(BaseModel):
 async def signup(user_data: UserSignup):
     """Register a new user with email and password"""
     try:
+        # Check if user already exists
+        existing_user = await db.users.find_one({"email": user_data.email})
+
         if existing_user:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
