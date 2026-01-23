@@ -54,12 +54,13 @@ function SignupPage() {
     setLoading(true);
 
     try {
-      await signup(formData.email, formData.password, formData.full_name);
+      const response = await signup(formData.email, formData.password, formData.full_name);
+      
       toast({
-        title: "Success!",
-        description: "Account created successfully",
+        title: "Account Created",
+        description: response.message || "Please check your email to verify your account.",
       });
-      navigate("/");
+      navigate("/login");
     } catch (error) {
       toast({
         title: "Error",

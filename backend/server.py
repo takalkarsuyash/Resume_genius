@@ -79,6 +79,8 @@ class User(BaseModel):
     google_id: Optional[str] = None
     password_hash: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    is_verified: bool = False
+    verification_token: Optional[str] = None
 
 class ChatMessage(BaseModel):
     message: str
@@ -126,7 +128,7 @@ class ResumeCreate(BaseModel):
 
 # ==================== Authentication Endpoints ====================
 
-@api_router.post("/auth/signup", response_model=TokenResponse)
+@api_router.post("/auth/signup")
 async def signup(user_data: UserSignup):
     """Register a new user with email and password"""
     try:
@@ -138,12 +140,16 @@ async def signup(user_data: UserSignup):
                 detail="Email already registered"
             )
         
+        verification_token = str(uuid.uuid4())
+        
         # Create new user
         user = User(
             email=user_data.email,
             full_name=user_data.full_name,
             auth_provider="email",
-            password_hash=hash_password(user_data.password)
+            password_hash=hash_password(user_data.password),
+            is_verified=False,
+            verification_token=verification_token
         )
         
         # Save to database
@@ -151,17 +157,27 @@ async def signup(user_data: UserSignup):
         user_dict['created_at'] = user_dict['created_at'].isoformat()
         await db.users.insert_one(user_dict)
         
-        # Create access token
-        access_token = create_access_token(data={"sub": user.id, "email": user.email})
+        # Send Verification Email
+        verify_link = f"http://localhost:3000/verify-email?token={verification_token}"
         
-        return TokenResponse(
-            access_token=access_token,
-            user={
-                "id": user.id,
-                "email": user.email,
-                "full_name": user.full_name
-            }
+        message = MessageSchema(
+            subject="Verify Your Email - Resume Genius",
+            recipients=[user.email],
+            body=f"""
+            <p>Hello {user.full_name},</p>
+            <p>Thank you for signing up. Please verify your email address to activate your account:</p>
+            <p><a href="{verify_link}">Verify Email</a></p>
+            <p>If you didn't create an account, please ignore this email.</p>
+            """,
+            subtype=MessageType.html
         )
+        
+        fm = FastMail(email_conf)
+        await fm.send_message(message)
+        
+        return {
+            "message": "Account created successfully. Please check your email to verify your account."
+        }
     except HTTPException:
         raise
     except Exception as e:
@@ -185,6 +201,13 @@ async def login(credentials: UserLogin):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password"
+            )
+            
+        # Legacy support: Default to True if field is missing (for existing users)
+        if not user.get('is_verified', True):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Email not verified. Please check your inbox."
             )
         
         # Create access token
@@ -242,7 +265,8 @@ async def google_auth(auth_request: GoogleAuthRequest):
                     email=email,
                     full_name=name,
                     auth_provider="google",
-                    google_id=google_id
+                    google_id=google_id,
+                    is_verified=True
                 )
                 user_dict = new_user.model_dump()
                 user_dict['created_at'] = user_dict['created_at'].isoformat()
@@ -272,6 +296,29 @@ async def google_auth(auth_request: GoogleAuthRequest):
     except Exception as e:
         logger.error(f"Google auth error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Google authentication failed: {str(e)}")
+
+@api_router.post("/auth/verify-email")
+async def verify_email(token: str):
+    """Verify user email with token"""
+    try:
+        user = await db.users.find_one({"verification_token": token})
+        if not user:
+            raise HTTPException(status_code=400, detail="Invalid verification token")
+        
+        await db.users.update_one(
+            {"_id": user['_id']},
+            {
+                "$set": {"is_verified": True},
+                "$unset": {"verification_token": ""}
+            }
+        )
+        
+        return {"message": "Email verified successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Verification error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Verification failed: {str(e)}")
 
 @api_router.get("/auth/me")
 async def get_me(current_user: dict = Depends(get_current_user)):

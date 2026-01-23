@@ -66,14 +66,8 @@ export const AuthProvider = ({ children }) => {
       password,
       full_name,
     });
-    const { access_token, user: userData } = response.data;
-
-    localStorage.setItem("token", access_token);
-    setToken(access_token);
-    setUser(userData);
-    axios.defaults.headers.common["Authorization"] = `Bearer ${access_token}`;
-
-    return userData;
+    // For email signup, we now expect a message, not a token immediately
+    return response.data;
   };
 
   const googleLogin = async (googleToken) => {
