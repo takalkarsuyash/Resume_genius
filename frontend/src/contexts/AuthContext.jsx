@@ -2,9 +2,9 @@ import React, { createContext, useState, useContext, useEffect } from "react";
 import axios from "axios";
 import { jwtDecode } from "jwt-decode";
 
-const BACKEND_URL =
-  process.env.REACT_APP_BACKEND_URL || "http://localhost:8000";
-const API = `${BACKEND_URL}/api`;
+import { API_URL } from "../config";
+
+const API = API_URL;
 
 const AuthContext = createContext(null);
 

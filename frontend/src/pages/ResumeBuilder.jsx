@@ -17,9 +17,9 @@ import ResumePreview from "@/components/ResumePreview";
 import { Loader2, Plus, Trash2, Download, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-const BACKEND_URL =
-  process.env.REACT_APP_BACKEND_URL || "http://localhost:8000";
-const API = `${BACKEND_URL}/api`;
+import { API_URL } from "../config";
+
+const API = API_URL;
 
 function ResumeBuilder() {
   const { toast } = useToast();

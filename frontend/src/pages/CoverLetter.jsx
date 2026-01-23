@@ -16,9 +16,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useReactToPrint } from "react-to-print";
 import CoverLetterPreview from "@/components/CoverLetterPreview";
 
-const BACKEND_URL =
-  process.env.REACT_APP_BACKEND_URL || "http://localhost:8000";
-const API = `${BACKEND_URL}/api`;
+import { API_URL } from "../config";
+
+const API = API_URL;
 
 function CoverLetter() {
   const { toast } = useToast();
