@@ -32,6 +32,7 @@ function SignupPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    console.log("Signup submitted");
 
     if (formData.password !== formData.confirmPassword) {
       toast({
