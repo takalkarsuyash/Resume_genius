@@ -727,7 +727,8 @@ email_conf = ConnectionConfig(
     MAIL_STARTTLS=True if mail_port == 587 else False,
     MAIL_SSL_TLS=True if mail_port == 465 else False,
     USE_CREDENTIALS=True,
-    VALIDATE_CERTS=True
+    VALIDATE_CERTS=True,
+    TIMEOUT=60 # Extended timeout for slower networks
 )
 
 @api_router.post("/auth/forgot-password")
