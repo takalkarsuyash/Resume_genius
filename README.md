@@ -1,7 +1,7 @@
 # Resume Genius
 
 A full-stack AI-powered resume builder and job search application built with FastAPI (backend) and React (frontend).
-https://resume-genius-live.vercel.app/ (paste this url and try once)
+
 
 ## Features
 
