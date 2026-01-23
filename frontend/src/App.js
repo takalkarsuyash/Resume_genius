@@ -14,7 +14,7 @@ import Signup from './pages/Signup';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import ChatBot from './components/ChatBot';
-import AdUnit from './components/AdUnit';
+
 import { Briefcase, FileText, Search, MessageSquare, Sparkles, LogOut, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -160,7 +160,7 @@ function App() {
                 }
               />
             </Routes>
-            <AdUnit />
+
           </main>
           <ChatBot />
         </BrowserRouter>

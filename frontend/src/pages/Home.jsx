@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Briefcase, FileText, Search, MessageSquare, Sparkles, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import AdUnit from '@/components/AdUnit';
+
 
 function Home() {
   const features = [
@@ -106,7 +106,7 @@ function Home() {
         </div>
         
         {/* AdSense Unit */}
-        <AdUnit />
+
       </div>
 
       {/* Benefits Section */}
