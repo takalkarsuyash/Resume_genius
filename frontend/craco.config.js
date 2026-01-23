@@ -43,6 +43,13 @@ const webpackConfig = {
       "@": path.resolve(__dirname, "src"),
     },
     configure: (webpackConfig) => {
+      // Force alias to ensure it works on Vercel
+      webpackConfig.resolve = webpackConfig.resolve || {};
+      webpackConfig.resolve.alias = {
+        ...webpackConfig.resolve.alias,
+        "@": path.resolve(__dirname, "src"),
+      };
+
       // Disable minimization to prevent OOM on Vercel
       if (process.env.NODE_ENV === 'production') {
         webpackConfig.optimization.minimize = false;
