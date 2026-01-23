@@ -134,37 +134,52 @@ async def signup(user_data: UserSignup):
     try:
         # Check if user already exists
         existing_user = await db.users.find_one({"email": user_data.email})
+        
+        user_to_email = None
+        verification_token = None
+        
         if existing_user:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already registered"
+            if existing_user.get('is_verified'):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Email already registered"
+                )
+            else:
+                # User exists but not verified. Resend email.
+                user_to_email = existing_user
+                verification_token = existing_user.get('verification_token')
+                if not verification_token:
+                    verification_token = str(uuid.uuid4())
+                    await db.users.update_one(
+                        {"_id": existing_user['_id']},
+                        {"$set": {"verification_token": verification_token}}
+                    )
+        else:
+            # Create new user
+            verification_token = str(uuid.uuid4())
+            user = User(
+                email=user_data.email,
+                full_name=user_data.full_name,
+                auth_provider="email",
+                password_hash=hash_password(user_data.password),
+                is_verified=False,
+                verification_token=verification_token
             )
-        
-        verification_token = str(uuid.uuid4())
-        
-        # Create new user
-        user = User(
-            email=user_data.email,
-            full_name=user_data.full_name,
-            auth_provider="email",
-            password_hash=hash_password(user_data.password),
-            is_verified=False,
-            verification_token=verification_token
-        )
-        
-        # Save to database
-        user_dict = user.model_dump()
-        user_dict['created_at'] = user_dict['created_at'].isoformat()
-        await db.users.insert_one(user_dict)
-        
+            
+            # Save to database
+            user_dict = user.model_dump()
+            user_dict['created_at'] = user_dict['created_at'].isoformat()
+            await db.users.insert_one(user_dict)
+            user_to_email = user
+            
         # Send Verification Email
         verify_link = f"http://localhost:3000/verify-email?token={verification_token}"
         
         message = MessageSchema(
             subject="Verify Your Email - Resume Genius",
-            recipients=[user.email],
+            recipients=[user_to_email['email'] if isinstance(user_to_email, dict) else user_to_email.email],
             body=f"""
-            <p>Hello {user.full_name},</p>
+            <p>Hello {user_to_email.get('full_name') if isinstance(user_to_email, dict) else user_to_email.full_name},</p>
             <p>Thank you for signing up. Please verify your email address to activate your account:</p>
             <p><a href="{verify_link}">Verify Email</a></p>
             <p>If you didn't create an account, please ignore this email.</p>
@@ -176,7 +191,7 @@ async def signup(user_data: UserSignup):
         await fm.send_message(message)
         
         return {
-            "message": "Account created successfully. Please check your email to verify your account."
+            "message": "Please check your email to verify your account."
         }
     except HTTPException:
         raise
@@ -794,6 +809,26 @@ async def reset_password(request: PasswordResetConfirm):
     except Exception as e:
         logger.error(f"Reset password error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to reset password: {str(e)}")
+
+@api_router.post("/test-email")
+async def test_email(to_email: str):
+    """Test email configuration"""
+    try:
+        message = MessageSchema(
+            subject="Test Email - Resume Genius",
+            recipients=[to_email],
+            body="If you received this, your email configuration is working correctly!",
+            subtype=MessageType.html
+        )
+        
+        fm = FastMail(email_conf)
+        await fm.send_message(message)
+        
+        return {"message": "Test email sent successfully"}
+    except Exception as e:
+        logger.error(f"Test email error: {str(e)}")
+        # Return detailed error
+        return {"error": str(e), "detail": "Check server logs for more info"}
 
 # Include the router in the main app
 app.include_router(api_router)
