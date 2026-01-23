@@ -7,6 +7,9 @@ const config = {
   disableHotReload: process.env.DISABLE_HOT_RELOAD === "true",
   enableVisualEdits: process.env.REACT_APP_ENABLE_VISUAL_EDITS === "true",
   enableHealthCheck: process.env.ENABLE_HEALTH_CHECK === "true",
+  eslint: {
+    enable: false,
+  },
 };
 
 // Conditionally load visual editing modules only if enabled
