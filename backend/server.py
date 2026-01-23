@@ -172,23 +172,30 @@ async def signup(user_data: UserSignup):
             await db.users.insert_one(user_dict)
             user_to_email = user
             
+        
         # Send Verification Email
         verify_link = f"http://localhost:3000/verify-email?token={verification_token}"
         
-        message = MessageSchema(
-            subject="Verify Your Email - Resume Genius",
-            recipients=[user_to_email['email'] if isinstance(user_to_email, dict) else user_to_email.email],
-            body=f"""
-            <p>Hello {user_to_email.get('full_name') if isinstance(user_to_email, dict) else user_to_email.full_name},</p>
-            <p>Thank you for signing up. Please verify your email address to activate your account:</p>
-            <p><a href="{verify_link}">Verify Email</a></p>
-            <p>If you didn't create an account, please ignore this email.</p>
-            """,
-            subtype=MessageType.html
-        )
+        recipient_email = user_to_email['email'] if isinstance(user_to_email, dict) else user_to_email.email
+        recipient_name = user_to_email.get('full_name') if isinstance(user_to_email, dict) else user_to_email.full_name
         
-        fm = FastMail(email_conf)
-        await fm.send_message(message)
+        try:
+            r = resend.Emails.send({
+                "from": email_from,
+                "to": [recipient_email],
+                "subject": "Verify Your Email - Resume Genius",
+                "html": f"""
+                <p>Hello {recipient_name},</p>
+                <p>Thank you for signing up. Please verify your email address to activate your account:</p>
+                <p><a href="{verify_link}">Verify Email</a></p>
+                <p>If you didn't create an account, please ignore this email.</p>
+                """
+            })
+        except Exception as email_error:
+            logger.error(f"Resend API Error: {str(email_error)}")
+            # Don't fail the signup if email fails (or do? usually better to warn)
+            # But for verification flow, it's critical. Let's log it.
+            raise HTTPException(status_code=500, detail=f"Failed to send email: {str(email_error)}")
         
         return {
             "message": "Please check your email to verify your account."
@@ -694,9 +701,7 @@ async def shutdown_db_client():
     client.close()
 
 # ==================== Password Reset ====================
-
-from fastapi_mail import FastMail, MessageSchema, ConnectionConfig, MessageType
-from pydantic import EmailStr
+import resend
 
 class PasswordResetRequest(BaseModel):
     email: EmailStr
@@ -706,30 +711,11 @@ class PasswordResetConfirm(BaseModel):
     new_password: str
 
 # Email Configuration
-# Handle potential mismatch in env var names (MAIL_ vs SMTP_)
-mail_username = os.environ.get("MAIL_USERNAME") or os.environ.get("SMTP_MAIL") or ""
-mail_password = os.environ.get("MAIL_PASSWORD") or os.environ.get("SMTP_PASSWORD") or ""
-mail_server = os.environ.get("MAIL_SERVER") or os.environ.get("SMTP_HOST") or "smtp.gmail.com"
-mail_port = int(os.environ.get("MAIL_PORT") or os.environ.get("SMTP_PORT") or 587)
-mail_from = os.environ.get("MAIL_FROM") or mail_username
+resend.api_key = os.environ.get("RESEND_API_KEY")
+email_from = os.environ.get("EMAIL_FROM", "onboarding@resend.dev")
 
-# Check if we have credentials to report helpful errors
-if not mail_username or not mail_password:
-    logger.warning("SMTP Credentials missing. Forgot Password feature will fail.")
-
-email_conf = ConnectionConfig(
-    MAIL_USERNAME=mail_username,
-    MAIL_PASSWORD=mail_password,
-    MAIL_FROM=mail_from,
-    MAIL_PORT=mail_port,
-    MAIL_SERVER=mail_server,
-    # Gmail typically uses 465 for SSL or 587 for TLS
-    MAIL_STARTTLS=True if mail_port == 587 else False,
-    MAIL_SSL_TLS=True if mail_port == 465 else False,
-    USE_CREDENTIALS=True,
-    VALIDATE_CERTS=True,
-    TIMEOUT=60 # Extended timeout for slower networks
-)
+if not resend.api_key:
+    logger.warning("Resend API Key missing. Email features will fail.")
 
 @api_router.post("/auth/forgot-password")
 async def forgot_password(request: PasswordResetRequest):
@@ -755,21 +741,20 @@ async def forgot_password(request: PasswordResetRequest):
         # Send Email
         reset_link = f"http://localhost:3000/reset-password?token={reset_token}"
         
-        message = MessageSchema(
-            subject="Reset Your Password - Resume Genius",
-            recipients=[request.email],
-            body=f"""
+        r = resend.Emails.send({
+            "from": email_from,
+            "to": [request.email],
+            "subject": "Reset Your Password - Resume Genius",
+            "html": f"""
             <p>Hello {user.get('full_name', 'User')},</p>
             <p>You requested a password reset. Click the link below to verify your email and set a new password:</p>
             <p><a href="{reset_link}">Reset Password</a></p>
             <p>If you didn't request this, please ignore this email.</p>
             <p>Link expires in 1 hour.</p>
-            """,
-            subtype=MessageType.html
-        )
+            """
+        })
         
-        fm = FastMail(email_conf)
-        await fm.send_message(message)
+        return {"message": "If the email exists, a reset link has been sent."}
         
         return {"message": "If the email exists, a reset link has been sent."}
         
@@ -815,15 +800,12 @@ async def reset_password(request: PasswordResetConfirm):
 async def test_email(to_email: str):
     """Test email configuration"""
     try:
-        message = MessageSchema(
-            subject="Test Email - Resume Genius",
-            recipients=[to_email],
-            body="If you received this, your email configuration is working correctly!",
-            subtype=MessageType.html
-        )
-        
-        fm = FastMail(email_conf)
-        await fm.send_message(message)
+        r = resend.Emails.send({
+            "from": email_from,
+            "to": [to_email],
+            "subject": "Test Email - Resume Genius",
+            "html": "If you received this, your email configuration is working correctly!"
+        })
         
         return {"message": "Test email sent successfully"}
     except Exception as e:
