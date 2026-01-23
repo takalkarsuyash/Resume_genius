@@ -43,6 +43,11 @@ const webpackConfig = {
       "@": path.resolve(__dirname, "src"),
     },
     configure: (webpackConfig) => {
+      // Disable minimization to prevent OOM on Vercel
+      if (process.env.NODE_ENV === 'production') {
+        webpackConfig.optimization.minimize = false;
+      }
+
       // Disable hot reload completely if environment variable is set
       if (config.disableHotReload) {
         // Remove hot reload related plugins
