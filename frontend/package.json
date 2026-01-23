@@ -61,7 +61,7 @@
   },
   "scripts": {
     "start": "craco start",
-    "build": "CI=false GENERATE_SOURCEMAP=false DISABLE_ESLINT_PLUGIN=true NODE_OPTIONS='--max_old_space_size=4096' craco build",
+    "build": "CI=false GENERATE_SOURCEMAP=false NODE_OPTIONS='--max_old_space_size=4096' craco build",
     "test": "craco test"
   },
   "proxy": "http://localhost:8000",
