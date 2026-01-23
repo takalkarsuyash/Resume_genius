@@ -51,6 +51,7 @@ function SignupPage() {
       return;
     }
 
+    // Starting signup process
     setLoading(true);
 
     try {
